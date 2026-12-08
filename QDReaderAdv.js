@@ -26,16 +26,19 @@ function parseCookie(str) {
 }
 
 // 给一次网络请求加单独超时，超时就直接报错，不干等到脚本超时。
+// 注意：Surge 里没有 $task，要用 $httpClient.post。
 function fetchWithTimeout(opt, ms) {
   return new Promise((resolve, reject) => {
     let done = false;
     const timer = setTimeout(() => {
       if (!done) { done = true; reject(new Error('请求超时 ' + ms + 'ms')); }
     }, ms);
-    $task.fetch(opt).then(resp => {
-      if (!done) { done = true; clearTimeout(timer); resolve(resp); }
-    }, err => {
-      if (!done) { done = true; clearTimeout(timer); reject(err); }
+    $httpClient.post(opt, function(error, response, data) {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      if (error) reject(error);
+      else resolve({ body: data, status: response && response.status });
     });
   });
 }
@@ -58,7 +61,6 @@ function signRequest(cookie, formBody) {
     };
     fetchWithTimeout({
       url: SIGN_URL,
-      method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     }, 15000).then(resp => {
@@ -100,7 +102,6 @@ function finishWatch(cookie, level) {
     }, signHeaders);
     fetchWithTimeout({
       url: FINISH_URL,
-      method: 'POST',
       headers: headers,
       body: formBody
     }, 15000).then(resp => {
