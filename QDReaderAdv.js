@@ -75,6 +75,7 @@ function fetchTaskList(cookie) {
       'User-Agent': MAINPAGE_UA,
       'Referer': MAINPAGE_REFERER,
       'Accept': '*/*',
+      'Accept-Encoding': 'identity',
       'Cookie': cookie
     }, signHeaders || {});
     getWithTimeout({
