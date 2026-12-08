@@ -1,12 +1,12 @@
 #!name=QQ音乐绿钻成长值签到
-#!desc=改自 ZenMoFeiShi/Qx 的 QQMusic.js（2024-09-04，原 Quantumult X 脚本）。先在 QQ 音乐 App 内手动签到一次抓取 Cookie，之后每天 11:11 自动重放签到请求。只签绿钻成长值，不直接送会员天数；脚本本体为混淆代码，已在沙箱里验证过行为：抓包时只保存 Cookie/请求 URL/请求体，定时任务只向 u6.y.qq.com 发一次签到请求，不访问其他地址。
+#!desc=自己写的干净版 QQMusic.js（无混淆，原理见脚本内注释）。先在 QQ 音乐 App 内手动签到一次抓取 Cookie，之后每天 11:11 自动重放签到请求。只签绿钻成长值，不直接送会员天数。
 #!system=ios
 #!category=QQ音乐
 
 [Script]
-QQ音乐绿钻签到 = type=cron, cronexp="11 11 * * *", wake-system=true, timeout=30, script-path=https://raw.githubusercontent.com/ZenmoFeiShi/Qx/main/QQMusic.js
-QQ音乐Cookie抓取 = type=http-request, pattern=^http:\/\/u6\.y\.qq\.com\/cgi-bin\/musicu\.fcg, requires-body=0, script-path=https://raw.githubusercontent.com/ZenmoFeiShi/Qx/main/QQMusic.js
-QQ音乐签到参数抓取 = type=http-request, pattern=^https:\/\/u6\.y\.qq\.com\/cgi-bin\/musics\.fcg\?_webcgikey=EveryDaySignLvzScore&_=\d+&sign=\w+, requires-body=1, script-path=https://raw.githubusercontent.com/ZenmoFeiShi/Qx/main/QQMusic.js
+QQ音乐绿钻签到 = type=cron, cronexp="11 11 * * *", wake-system=true, timeout=30, script-path=https://raw.githubusercontent.com/ggjff/sules/main/QQMusic.js
+QQ音乐Cookie抓取 = type=http-request, pattern=^http:\/\/u6\.y\.qq\.com\/cgi-bin\/musicu\.fcg, requires-body=0, script-path=https://raw.githubusercontent.com/ggjff/sules/main/QQMusic.js
+QQ音乐签到参数抓取 = type=http-request, pattern=^https:\/\/u6\.y\.qq\.com\/cgi-bin\/musics\.fcg\?_webcgikey=EveryDaySignLvzScore&_=\d+&sign=\w+, requires-body=1, script-path=https://raw.githubusercontent.com/ggjff/sules/main/QQMusic.js
 
 [MITM]
 hostname = %APPEND% u6.y.qq.com
