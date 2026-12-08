@@ -1,8 +1,8 @@
 // QDReader 广告加点任务（激励任务）
 // 来源：用户 2026-12-09 抓到的真实 finishWatch 请求（Surge 归档）。
-// 做法：一共要领 3 次，每次都是对同一个 taskId 连调 3 次 finishWatch，
-// gradientLevel 依次 1、2、3，第 3 次返回奖励（实测：6点章节卡，1天）。
-// 3 次领完就是 3 个奖励。
+// 做法：对同一个 taskId 连调 3 次 finishWatch，gradientLevel 依次 1、2、3，
+// 第 3 次返回奖励（实测：6点章节卡，1天）。
+// 3 次调用 = 1 个奖励，每天 1 次。
 // 签名：每次请求都要现算签名，走 QDReader 模块同款签名服务
 // （api.120399.xyz/qdreader/sign），和手机上那个模块用的是同一个服务。
 // Cookie：复用 QDReader 模块抓到的那份（$persistentStore 的 QDREADER_COOKIE）。
@@ -122,25 +122,19 @@ async function main() {
     $done();
     return;
   }
-  // 一共要领 3 次，每次都是 gradientLevel 1、2、3 各看一次视频
-  const ROUNDS = 3;
+  // 3 次调用 = 1 个奖励，每天 1 次
   const rewards = [];
-  const errors = [];
-  for (let round = 1; round <= ROUNDS; round++) {
-    for (let level = 1; level <= 3; level++) {
-      const r = await finishWatch(cookie, level);
-      if (!r.ok) {
-        errors.push('第 ' + round + ' 次第 ' + level + ' 级失败：' + (r.error || ('Result ' + r.result)));
-        break;
-      }
-      (r.rewardList || []).forEach(x => { if (x.Desc) rewards.push(x.Desc); });
-      console.log('[QDReaderAdv] 第 ' + round + ' 次 gradientLevel ' + level + ' 完成');
+  for (let level = 1; level <= 3; level++) {
+    const r = await finishWatch(cookie, level);
+    if (!r.ok) {
+      $notification.post('起点广告加点', '', '第 ' + level + ' 级失败：' + (r.error || ('Result ' + r.result)));
+      $done();
+      return;
     }
+    (r.rewardList || []).forEach(x => { if (x.Desc) rewards.push(x.Desc); });
+    console.log('[QDReaderAdv] gradientLevel ' + level + ' 完成');
   }
-  let msg = '';
-  if (rewards.length) msg += '拿到奖励：' + rewards.join('、') + '（共 ' + rewards.length + ' 个）';
-  if (errors.length) msg += (msg ? '\n' : '') + errors.join('\n');
-  if (!msg) msg = '3 次都完成了，本次没有新奖励';
+  const msg = rewards.length ? '拿到奖励：' + rewards.join('、') : '3 次都完成了，本次没有新奖励';
   $notification.post('起点广告加点', '', msg);
   $done();
 }
