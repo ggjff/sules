@@ -1,8 +1,9 @@
 // QDReader 广告加点任务（激励任务）
 // 来源：用户 2026-12-09 抓到的真实 finishWatch 请求（Surge 归档）。
-// 做法：每天 3 个奖励，是 3 个不同的 taskId（尾号依次 +1），
-// 每个 taskId 连调 3 次 finishWatch，gradientLevel 依次 1、2、3，
-// 第 3 次返回奖励（实测：6点章节卡，1天）。
+// 做法：先拉 mainPage 拿当天可做的“广告·加点！”任务（TaskType 300，
+// Status 0 或 2），每个 taskId 连调 3 次 finishWatch，
+// gradientLevel 依次 1、2、3，第 3 次返回奖励（实测：6点章节卡，1天）。
+// 每天 3 个奖励，是 3 个不同的 taskId。
 // 签名：每次请求都要现算签名，走 QDReader 模块同款签名服务
 // （api.120399.xyz/qdreader/sign），和手机上那个模块用的是同一个服务。
 // Cookie：复用 QDReader 模块抓到的那份（$persistentStore 的 QDREADER_COOKIE）。
@@ -13,10 +14,10 @@
 const COOKIE_KEY = 'QDREADER_COOKIE';
 const SIGN_URL = 'https://api.120399.xyz/qdreader/sign';
 const FINISH_URL = 'https://magev6.if.qidian.com/argus/api/v1/video/adv/finishWatch';
-// 抓包里这个广告任务的 taskId。每天有 3 个奖励，是 3 个不同的 taskId，
-// 尾号依次 +1（2026-12-09 是 ...384、...385、...386），每个各做 3 次
-// finishWatch（gradientLevel 1、2、3）拿 1 个奖励。
-// 注意：第 1 级请求体带 banId=0，第 2、3 级不带（抓包实测）。
+const MAINPAGE_URL = 'https://h5.if.qidian.com/argus/api/v2/video/adv/mainPage';
+const MAINPAGE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/QDReader';
+const MAINPAGE_REFERER = 'https://h5.if.qidian.com/new/welfareCenter/?_viewmode=0&_smode=1';
+// 兜底 taskId（2026-12-09 的 3 个）。拉不到任务列表时用这份。
 const TASK_IDS = ['1274511773194256384', '1274511773194256385', '1274511773194256386'];
 const UA = 'QDReaderAppStore/5.9.480 (iPhone; iOS 27.0.1; Scale/3.00)';
 
@@ -43,6 +44,54 @@ function fetchWithTimeout(opt, ms) {
       clearTimeout(timer);
       if (error) reject(error);
       else resolve({ body: data, status: response && response.status });
+    });
+  });
+}
+
+// GET 一次，带单独超时。注意：Surge 里没有 $task，要用 $httpClient。
+function getWithTimeout(opt, ms) {
+  return new Promise((resolve, reject) => {
+    let done = false;
+    const timer = setTimeout(() => {
+      if (!done) { done = true; reject(new Error('请求超时 ' + ms + 'ms')); }
+    }, ms);
+    $httpClient.get(opt, function(error, response, data) {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      if (error) reject(error);
+      else resolve({ body: data, status: response && response.status });
+    });
+  });
+}
+
+// 拉任务列表，返回当前可做的“广告·加点！”taskId 数组；拿不到返回 null。
+// 跟 QDReader 模块一样，每次先拉 mainPage 拿当天的 taskId，不写死。
+function fetchTaskList(cookie) {
+  return new Promise(resolve => {
+    getWithTimeout({
+      url: MAINPAGE_URL,
+      headers: {
+        'User-Agent': MAINPAGE_UA,
+        'Referer': MAINPAGE_REFERER,
+        'Accept': '*/*',
+        'Cookie': cookie
+      }
+    }, 15000).then(resp => {
+      let obj = {};
+      try { obj = JSON.parse(resp.body || '{}'); } catch (e) { obj = {}; }
+      const list = (obj.Data && obj.Data.ReadingPageTaskModule && obj.Data.ReadingPageTaskModule.TaskList) || [];
+      const ids = [];
+      list.forEach(t => {
+        if (t && t.TaskType === 300 && (t.Status === 0 || t.Status === 2) && t.TaskId) {
+          ids.push(String(t.TaskId));
+        }
+      });
+      console.log('[QDReaderAdv] 任务列表拉到 ' + ids.length + ' 个可做任务');
+      resolve(ids.length ? ids : null);
+    }, err => {
+      console.log('[QDReaderAdv] 拉任务列表失败: ' + err);
+      resolve(null);
     });
   });
 }
@@ -128,12 +177,18 @@ async function main() {
     $done();
     return;
   }
+  // 先拉任务列表拿当天的 taskId，拿不到就用写死的兜底
+  let taskIds = await fetchTaskList(cookie);
+  if (!taskIds) {
+    console.log('[QDReaderAdv] 用写死的 taskId 兜底');
+    taskIds = TASK_IDS;
+  }
   // 看 3 个广告拿 1 个奖励，一共 3 个奖励（3 个不同的 taskId，各做 3 次）
-  const ROUNDS = 3;
   const rewards = [];
   const errors = [];
-  for (let round = 1; round <= ROUNDS; round++) {
-    const taskId = TASK_IDS[round - 1];
+  for (let i = 0; i < taskIds.length; i++) {
+    const taskId = taskIds[i];
+    const round = i + 1;
     for (let level = 1; level <= 3; level++) {
       const r = await finishWatch(cookie, taskId, level);
       if (!r.ok) {
