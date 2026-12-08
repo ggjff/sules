@@ -25,6 +25,21 @@ function parseCookie(str) {
   return out;
 }
 
+// 给一次网络请求加单独超时，超时就直接报错，不干等到脚本超时。
+function fetchWithTimeout(opt, ms) {
+  return new Promise((resolve, reject) => {
+    let done = false;
+    const timer = setTimeout(() => {
+      if (!done) { done = true; reject(new Error('请求超时 ' + ms + 'ms')); }
+    }, ms);
+    $task.fetch(opt).then(resp => {
+      if (!done) { done = true; clearTimeout(timer); resolve(resp); }
+    }, err => {
+      if (!done) { done = true; clearTimeout(timer); reject(err); }
+    });
+  });
+}
+
 // 调签名服务，给一次 finishWatch 现算签名头。
 // 返回一个可直接拼到请求头里的对象；拿不到就返回 null。
 function signRequest(cookie, formBody) {
@@ -41,12 +56,12 @@ function signRequest(cookie, formBody) {
       qimei: c.qid || '',
       qimei36: c.qidth || ''
     };
-    $task.fetch({
+    fetchWithTimeout({
       url: SIGN_URL,
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
-    }).then(resp => {
+    }, 15000).then(resp => {
       let obj = {};
       try { obj = JSON.parse(resp.body || '{}'); } catch (e) { obj = {}; }
       // 签名服务返回的形态不固定，这里按几种常见形态取签名头
@@ -83,12 +98,12 @@ function finishWatch(cookie, level) {
       'Accept': 'application/json',
       'Cookie': cookie
     }, signHeaders);
-    $task.fetch({
+    fetchWithTimeout({
       url: FINISH_URL,
       method: 'POST',
       headers: headers,
       body: formBody
-    }).then(resp => {
+    }, 15000).then(resp => {
       let obj = {};
       try { obj = JSON.parse(resp.body || '{}'); } catch (e) { obj = {}; }
       resolve({ ok: obj.Result === 0, result: obj.Result, rewardList: (obj.Data && obj.Data.RewardList) || [] });

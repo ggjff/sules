@@ -3,4 +3,4 @@
 #!arguments=CRONEXP:"11 3 * * *"
 
 [Script]
-起点广告加点 = type=cron, cronexp="{{{CRONEXP}}}", script-path=https://raw.githubusercontent.com/ggjff/sules/main/QDReaderAdv.js, timeout=60
+起点广告加点 = type=cron, cronexp="{{{CRONEXP}}}", script-path=https://raw.githubusercontent.com/ggjff/sules/main/QDReaderAdv.js, timeout=120
