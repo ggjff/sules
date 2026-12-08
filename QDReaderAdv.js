@@ -1,8 +1,8 @@
 // QDReader 广告加点任务（激励任务）
 // 来源：用户 2026-12-09 抓到的真实 finishWatch 请求（Surge 归档）。
-// 做法：对同一个 taskId 连调 3 次 finishWatch，gradientLevel 依次 1、2、3，
+// 做法：每天 3 个奖励，是 3 个不同的 taskId（尾号依次 +1），
+// 每个 taskId 连调 3 次 finishWatch，gradientLevel 依次 1、2、3，
 // 第 3 次返回奖励（实测：6点章节卡，1天）。
-// 3 次调用 = 1 个奖励，每天 1 次。
 // 签名：每次请求都要现算签名，走 QDReader 模块同款签名服务
 // （api.120399.xyz/qdreader/sign），和手机上那个模块用的是同一个服务。
 // Cookie：复用 QDReader 模块抓到的那份（$persistentStore 的 QDREADER_COOKIE）。
@@ -13,8 +13,11 @@
 const COOKIE_KEY = 'QDREADER_COOKIE';
 const SIGN_URL = 'https://api.120399.xyz/qdreader/sign';
 const FINISH_URL = 'https://magev6.if.qidian.com/argus/api/v1/video/adv/finishWatch';
-// 抓包里这个广告任务的 taskId（完成3个广告得奖励那档）
-const TASK_ID = '1274511773194256384';
+// 抓包里这个广告任务的 taskId。每天有 3 个奖励，是 3 个不同的 taskId，
+// 尾号依次 +1（2026-12-09 是 ...384、...385、...386），每个各做 3 次
+// finishWatch（gradientLevel 1、2、3）拿 1 个奖励。
+// 注意：第 1 级请求体带 banId=0，第 2、3 级不带（抓包实测）。
+const TASK_IDS = ['1274511773194256384', '1274511773194256385', '1274511773194256386'];
 const UA = 'QDReaderAppStore/5.9.480 (iPhone; iOS 27.0.1; Scale/3.00)';
 
 function parseCookie(str) {
@@ -87,9 +90,12 @@ function signRequest(cookie, formBody) {
   });
 }
 
-function finishWatch(cookie, level) {
+function finishWatch(cookie, taskId, level) {
   return new Promise(async resolve => {
-    const formBody = 'banId=0&gradientLevel=' + level + '&h5=0&taskId=' + TASK_ID + '&type=1';
+    // 抓包实测：第 1 级带 banId=0，第 2、3 级不带
+    const formBody = level === 1
+      ? 'banId=0&gradientLevel=1&h5=0&taskId=' + taskId + '&type=1'
+      : 'gradientLevel=' + level + '&h5=0&taskId=' + taskId + '&type=1';
     const signHeaders = await signRequest(cookie, formBody);
     if (!signHeaders) {
       resolve({ ok: false, error: '签名失败' });
@@ -122,19 +128,26 @@ async function main() {
     $done();
     return;
   }
-  // 3 次调用 = 1 个奖励，每天 1 次
+  // 看 3 个广告拿 1 个奖励，一共 3 个奖励（3 个不同的 taskId，各做 3 次）
+  const ROUNDS = 3;
   const rewards = [];
-  for (let level = 1; level <= 3; level++) {
-    const r = await finishWatch(cookie, level);
-    if (!r.ok) {
-      $notification.post('起点广告加点', '', '第 ' + level + ' 级失败：' + (r.error || ('Result ' + r.result)));
-      $done();
-      return;
+  const errors = [];
+  for (let round = 1; round <= ROUNDS; round++) {
+    const taskId = TASK_IDS[round - 1];
+    for (let level = 1; level <= 3; level++) {
+      const r = await finishWatch(cookie, taskId, level);
+      if (!r.ok) {
+        errors.push('第 ' + round + ' 次第 ' + level + ' 级失败：' + (r.error || ('Result ' + r.result)));
+        break;
+      }
+      (r.rewardList || []).forEach(x => { if (x.Desc) rewards.push(x.Desc); });
+      console.log('[QDReaderAdv] 第 ' + round + ' 次 gradientLevel ' + level + ' 完成');
     }
-    (r.rewardList || []).forEach(x => { if (x.Desc) rewards.push(x.Desc); });
-    console.log('[QDReaderAdv] gradientLevel ' + level + ' 完成');
   }
-  const msg = rewards.length ? '拿到奖励：' + rewards.join('、') : '3 次都完成了，本次没有新奖励';
+  let msg = '';
+  if (rewards.length) msg += '拿到奖励：' + rewards.join('、') + '（共 ' + rewards.length + ' 个）';
+  if (errors.length) msg += (msg ? '\n' : '') + errors.join('\n');
+  if (!msg) msg = '3 次都完成了，本次没有新奖励';
   $notification.post('起点广告加点', '', msg);
   $done();
 }
