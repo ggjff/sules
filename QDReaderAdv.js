@@ -67,19 +67,25 @@ function getWithTimeout(opt, ms) {
 
 // 拉任务列表，返回当前可做的“广告·加点！”taskId 数组；拿不到返回 null。
 // 跟 QDReader 模块一样，每次先拉 mainPage 拿当天的 taskId，不写死。
+// mainPage 也要签名（抓包里它带 borgus/tstamp），先签再拉，签不上就直接拉。
 function fetchTaskList(cookie) {
-  return new Promise(resolve => {
+  return new Promise(async resolve => {
+    const signHeaders = await signRequest(cookie, MAINPAGE_URL, 'get', '');
+    const headers = Object.assign({
+      'User-Agent': MAINPAGE_UA,
+      'Referer': MAINPAGE_REFERER,
+      'Accept': '*/*',
+      'Cookie': cookie
+    }, signHeaders || {});
     getWithTimeout({
       url: MAINPAGE_URL,
-      headers: {
-        'User-Agent': MAINPAGE_UA,
-        'Referer': MAINPAGE_REFERER,
-        'Accept': '*/*',
-        'Cookie': cookie
-      }
+      headers: headers
     }, 15000).then(resp => {
       let obj = {};
-      try { obj = JSON.parse(resp.body || '{}'); } catch (e) { obj = {}; }
+      try { obj = JSON.parse(resp.body || '{}'); } catch (e) {
+        console.log('[QDReaderAdv] mainPage 返回不是 JSON，前 100 字：' + (resp.body || '').slice(0, 100));
+        obj = {};
+      }
       const list = (obj.Data && obj.Data.ReadingPageTaskModule && obj.Data.ReadingPageTaskModule.TaskList) || [];
       const ids = [];
       list.forEach(t => {
@@ -87,7 +93,7 @@ function fetchTaskList(cookie) {
           ids.push(String(t.TaskId));
         }
       });
-      console.log('[QDReaderAdv] 任务列表拉到 ' + ids.length + ' 个可做任务');
+      console.log('[QDReaderAdv] 任务列表一共 ' + list.length + ' 个任务，可做 ' + ids.length + ' 个');
       resolve(ids.length ? ids : null);
     }, err => {
       console.log('[QDReaderAdv] 拉任务列表失败: ' + err);
@@ -96,17 +102,17 @@ function fetchTaskList(cookie) {
   });
 }
 
-// 调签名服务，给一次 finishWatch 现算签名头。
+// 调签名服务，给一次请求现算签名头。
 // 返回一个可直接拼到请求头里的对象；拿不到就返回 null。
-function signRequest(cookie, formBody) {
+function signRequest(cookie, url, method, data) {
   return new Promise(resolve => {
     const c = parseCookie(cookie);
     const payload = {
       qdh: c.QDH || '',
       qdheader: c.QDHeader || '',
-      url: FINISH_URL,
-      method: 'post',
-      data: formBody,
+      url: url,
+      method: method,
+      data: data || '',
       uid: c.uid || '',
       guid: c.ywguid || '',
       qimei: c.qid || '',
@@ -145,7 +151,7 @@ function finishWatch(cookie, taskId, level) {
     const formBody = level === 1
       ? 'banId=0&gradientLevel=1&h5=0&taskId=' + taskId + '&type=1'
       : 'gradientLevel=' + level + '&h5=0&taskId=' + taskId + '&type=1';
-    const signHeaders = await signRequest(cookie, formBody);
+    const signHeaders = await signRequest(cookie, FINISH_URL, 'post', formBody);
     if (!signHeaders) {
       resolve({ ok: false, error: '签名失败' });
       return;
