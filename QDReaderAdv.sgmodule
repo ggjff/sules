@@ -1,0 +1,6 @@
+#!name=起点广告加点
+#!desc=起点读书激励任务：连调 3 次 finishWatch（gradientLevel 1、2、3），拿广告奖励。复用 QDReader 模块抓到的 Cookie（QDREADER_COOKIE），签名走 QDReader 同款签名服务。需先装好 QDReader 模块并抓到 Cookie。
+#!arguments=CRONEXP:"11 3 * * *"
+
+[Script]
+起点广告加点 = type=cron, cronexp="{{{CRONEXP}}}", script-path=https://raw.githubusercontent.com/ggjff/sules/main/QDReaderAdv.js, timeout=60
