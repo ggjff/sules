@@ -51,7 +51,9 @@ const RENEW_RE =
 const ALIAS = {
   vuid: ["vqq_vuserid", "v_vuserid", "vuserid"],
   vusession: ["vqq_vusession", "v_vusession", "vusession"],
-  refresh: ["vqq_refresh_token", "v_vurefresh", "vurefresh", "refresh_token", "v_t_refresh_token"],
+  // 上游验证过的字段优先：vqq_refresh_token / v_t_refresh_token；
+  // 其余是 App 抓取可能带的不同命名，续期时逐个候选试（见 renewSession）
+  refresh: ["vqq_refresh_token", "v_t_refresh_token", "v_vurefresh", "vurefresh", "refresh_token"],
   login: ["main_login", "v_main_login"],
   openid: ["openid", "v_t_openid", "vqq_openid"],
   accessToken: ["access_token", "v_t_access_token", "vqq_access_token"],
@@ -268,10 +270,18 @@ async function reqJSON(method, url, cookie, body) {
 
 function briefOf(o) {
   if (!o) return "无响应";
-  const code = o.err_code !== undefined ? o.err_code : o.ret !== undefined ? o.ret : o.errcode;
+  // 错误码可能在顶层，也可能嵌在 data 里，两处都看
+  const inner = o.data && typeof o.data === "object" ? o.data : {};
+  const code =
+    o.err_code !== undefined ? o.err_code
+    : o.ret !== undefined ? o.ret
+    : o.errcode !== undefined ? o.errcode
+    : inner.err_code !== undefined ? inner.err_code
+    : inner.ret !== undefined ? inner.ret
+    : inner.errcode;
   const parts = [];
   if (code !== undefined) parts.push("ret=" + code);
-  const msg = o.err_msg || o.msg || o.message;
+  const msg = o.err_msg || o.msg || o.message || inner.err_msg || inner.msg || inner.message;
   if (msg) parts.push(String(msg).slice(0, 60));
   if (!parts.length) parts.push("keys=" + Object.keys(o).filter((k) => k !== "_headers").slice(0, 6).join(","));
   return parts.join(" ");
@@ -286,20 +296,32 @@ async function renewSession(cookie) {
     `[续期] vuid=${vuid || "空"} 会话字段=${pick(cookie, "vusession").field || "无"} 令牌字段=${rt.field || "无"} 登录=${pick(cookie, "login").value || "?"}`
   );
 
-  // 通道 A：App 账号网关
-  if (rt.value) {
-    const body = JSON.stringify({ vuid: Number(vuid) || vuid, vusession: sess, vurefresh: rt.value });
-    const rf = await reqJSON("POST", REFRESH_APP, cookie, body);
-    const d = (rf && (rf.data || rf)) || {};
-    console.log(`[续期A] ${briefOf(rf)}`);
-    if (rf && d.vusession) {
-      return {
-        cookie: applyRenew(cookie, rf._headers, d.vusession, d.vurefresh || d.refresh_token),
-        via: "App",
-        rolled: !!(d.vurefresh || d.refresh_token),
-      };
+  // 通道 A：App 账号网关。增量合并会让多个命名的令牌字段并存、旧的也不删，
+  // 只取第一个可能取到过期/不适配这个接口的那份，所以逐个候选试到成功为止
+  const candidates = [];
+  const seen = new Set();
+  for (const name of ALIAS.refresh) {
+    const v = getVal(cookie, name);
+    if (v && !seen.has(v)) {
+      seen.add(v);
+      candidates.push({ field: name, value: v });
     }
-    reasons.push("App:" + briefOf(rf));
+  }
+  if (candidates.length) {
+    for (const cand of candidates) {
+      const body = JSON.stringify({ vuid: Number(vuid) || vuid, vusession: sess, vurefresh: cand.value });
+      const rf = await reqJSON("POST", REFRESH_APP, cookie, body);
+      const d = (rf && (rf.data || rf)) || {};
+      console.log(`[续期A] 字段=${cand.field} ${briefOf(rf)}`);
+      if (rf && d.vusession) {
+        return {
+          cookie: applyRenew(cookie, rf._headers, d.vusession, d.vurefresh || d.refresh_token),
+          via: "App",
+          rolled: !!(d.vurefresh || d.refresh_token),
+        };
+      }
+      reasons.push(`App(${cand.field}):` + briefOf(rf));
+    }
   } else {
     reasons.push("App:无令牌");
   }
@@ -612,7 +634,11 @@ async function runTasks() {
   }
 
   if (fails.length) {
-    notify(fails.length === 1 ? "❌ 有任务失败" : `❌ ${fails.length} 项失败`, fails.concat(done).join("\n"));
+    // 续期诊断也要带上：任务失败时恰恰最需要看续期那行原因
+    notify(
+      fails.length === 1 ? "❌ 有任务失败" : `❌ ${fails.length} 项失败`,
+      (sess.msg ? [sess.msg] : []).concat(fails, done).join("\n")
+    );
   } else if (done.length) {
     notify("✅ 每日任务完成", (sess.msg ? [sess.msg] : []).concat(done).join("\n"));
   }

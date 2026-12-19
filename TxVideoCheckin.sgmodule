@@ -8,7 +8,7 @@
 [Script]
 腾讯视频每日任务 = type=cron, cronexp="{{{CRONEXP}}}", wake-system=true, timeout=180, argument="checkin={{{签到}}}&lottery={{{抽奖}}}&coupon={{{领券}}}&goldcoin={{{金币中心}}}", script-path=https://raw.githubusercontent.com/ggjff/sules/main/TxVideoCheckin.js
 腾讯视频Cookie抓取 = type=http-request, pattern=^https:\/\/(vip|pbaccess|access|film|m|activity)\.video\.qq\.com\/, requires-body=1, enable={{{抓取Cookie}}}, script-path=https://raw.githubusercontent.com/ggjff/sules/main/TxVideoCheckin.js
-腾讯视频续期收割 = type=http-response, pattern=^https:\/\/pbaccess\.video\.qq\.com\/(trpc\.anywhere_door\.account\.Account\/Refresh|trpc\.video_account_login\.web_login_trpc\.WebLoginTrpc\/NewRefresh), requires-body=1, enable={{{抓取Cookie}}}, script-path=https://raw.githubusercontent.com/ggjff/sules/main/TxVideoCheckin.js
+腾讯视频续期收割 = type=http-response, pattern=^https:\/\/pbaccess\.video\.qq\.com\/(trpc\.anywhere_door\.account\.Account\/Refresh|trpc\.video_account_login\.web_login_trpc\.WebLoginTrpc\/NewRefresh), requires-body=1, enable=true, script-path=https://raw.githubusercontent.com/ggjff/sules/main/TxVideoCheckin.js
 
 [MITM]
 hostname = %APPEND% vip.video.qq.com, pbaccess.video.qq.com, access.video.qq.com, film.video.qq.com, m.video.qq.com, activity.video.qq.com
