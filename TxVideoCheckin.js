@@ -292,9 +292,6 @@ async function renewSession(cookie) {
   const sess = pick(cookie, "vusession").value;
   const rt = pick(cookie, "refresh");
   const reasons = [];
-  console.log(
-    `[续期] vuid=${vuid || "空"} 会话字段=${pick(cookie, "vusession").field || "无"} 令牌字段=${rt.field || "无"} 登录=${pick(cookie, "login").value || "?"}`
-  );
 
   // 通道 A：App 账号网关。增量合并会让多个命名的令牌字段并存、旧的也不删，
   // 只取第一个可能取到过期/不适配这个接口的那份，所以逐个候选试到成功为止
@@ -312,7 +309,6 @@ async function renewSession(cookie) {
       const body = JSON.stringify({ vuid: Number(vuid) || vuid, vusession: sess, vurefresh: cand.value });
       const rf = await reqJSON("POST", REFRESH_APP, cookie, body);
       const d = (rf && (rf.data || rf)) || {};
-      console.log(`[续期A] 字段=${cand.field} ${briefOf(rf)}`);
       if (rf && d.vusession) {
         return {
           cookie: applyRenew(cookie, rf._headers, d.vusession, d.vurefresh || d.refresh_token),
@@ -331,7 +327,6 @@ async function renewSession(cookie) {
   if (webBody && webCookie) {
     const rf = await reqJSON("POST", REFRESH_WEB, webCookie, webBody);
     const d = (rf && (rf.data || rf)) || {};
-    console.log(`[续期B] ${briefOf(rf)}`);
     if (rf && d.vusession) {
       return {
         cookie: applyRenew(mergeCookie(webCookie, cookie), rf._headers, d.vusession, d.refresh_token),
@@ -650,7 +645,6 @@ if (typeof $request !== "undefined") {
     if (typeof $response !== "undefined") captureFromResponse();
     else captureFromRequest();
   } catch (e) {
-    console.log(`抓取异常: ${e}`);
   }
   $done({});
 } else {
