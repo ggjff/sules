@@ -1,0 +1,14 @@
+#!name=腾讯视频会员签到
+#!desc=本地签到领 V 力值（体育 VIP 附带热爱值+球票）。先开模块抓取：进腾讯视频 App「我的 → 视频VIP」会员中心抓 txspCookie，再用浏览器打开 v.qq.com 登录后刷新，抓 txspRefreshCookie/txspRefreshBody，三个都提示成功后即可。之后每天定时自动签到，请求从本机发出。账号触发滑块/短信验证时需手动签到一次恢复。
+#!system=ios
+#!category=腾讯视频
+#!arguments=CRONEXP:"5 7 * * *"
+
+[Script]
+腾讯视频签到 = type=cron, cronexp="{{{CRONEXP}}}", wake-system=true, timeout=60, script-path=https://raw.githubusercontent.com/ggjff/sules/main/TxVideoCheckin.js
+腾讯视频Cookie抓取 = type=http-request, pattern=^https:\/\/vip\.video\.qq\.com\/rpc\/trpc\.new_task_system\.task_system\.TaskSystem\/ReadTaskList, requires-body=0, script-path=https://raw.githubusercontent.com/ggjff/sules/main/TxVideoCheckin.js
+腾讯视频刷新Cookie抓取 = type=http-request, pattern=^https:\/\/pbaccess\.video\.qq\.com\/trpc\.videosearch\.hot_rank\.HotRankServantHttp\/HotRankHttp, requires-body=0, script-path=https://raw.githubusercontent.com/ggjff/sules/main/TxVideoCheckin.js
+腾讯视频刷新Body抓取 = type=http-request, pattern=^https:\/\/pbaccess\.video\.qq\.com\/trpc\.video_account_login\.web_login_trpc\.WebLoginTrpc\/NewRefresh, requires-body=1, script-path=https://raw.githubusercontent.com/ggjff/sules/main/TxVideoCheckin.js
+
+[MITM]
+hostname = %APPEND% vip.video.qq.com, pbaccess.video.qq.com
