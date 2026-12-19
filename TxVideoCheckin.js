@@ -557,9 +557,6 @@ async function runTasks() {
     $done();
     return;
   }
-  // 3~8 秒随机延迟，避开整点尖峰又不耽误抢券
-  await new Promise((r) => setTimeout(r, (3 + Math.floor(Math.random() * 6)) * 1000));
-
   const sess = await ensureSession();
   if (sess.fatal) {
     notify("❌ 无法执行", sess.fatal);
@@ -569,19 +566,24 @@ async function runTasks() {
   const cookie = sess.cookie;
   const done = [];
   const fails = [];
+  const collect = (r, text) => (r.ok ? done : fails).push(text);
+
+  // 00:02 是为抢券定的：续期后先领券，不加延迟；其余任务在随机延迟后跑
+  let couponResult = null;
+  if (couponOn) couponResult = await doCoupons(cookie);
+
+  // 3~8 秒随机延迟，避开整点尖峰
+  await new Promise((r) => setTimeout(r, (3 + Math.floor(Math.random() * 6)) * 1000));
 
   if (checkinOn) {
     const r = await doCheckin(cookie);
-    (r.ok ? done : fails).push(r.line);
+    collect(r, r.line);
   }
   if (lotteryOn) {
     const r = await doLottery(cookie);
-    (r.ok ? done : fails).push(r.text);
+    collect(r, r.text);
   }
-  if (couponOn) {
-    const r = await doCoupons(cookie);
-    (r.ok ? done : fails).push(r.text);
-  }
+  if (couponResult) collect(couponResult, couponResult.text);
   if (goldcoinOn) {
     const r = await doGoldcoin(cookie);
     fails.push(...r.lines.filter((l) => l.startsWith("❌")));
