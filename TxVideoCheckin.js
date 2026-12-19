@@ -216,10 +216,8 @@ function captureFromRequest() {
       "✅ Cookie 获取成功",
       pick(merged, "refresh").value ? "已含续期令牌，自动任务可用；可把模块参数「抓取Cookie」改 false" : "只有会话令牌，建议再进一次会员中心"
     );
-  } else if (idBefore !== idAfter) {
-    notify("✅ Cookie 已更新", "登录账号或续期令牌变了");
   }
-  // 仅会话轮换静默更新，不弹通知
+  // 之后账号/令牌变化也静默更新，不弹通知（续期滚动会频繁触发）
 }
 
 // App 自己调续期接口时，把滚动后的令牌收下来
