@@ -266,16 +266,32 @@ async function reqJSON(method, url, cookie, body) {
   return obj;
 }
 
+function briefOf(o) {
+  if (!o) return "无响应";
+  const code = o.err_code !== undefined ? o.err_code : o.ret !== undefined ? o.ret : o.errcode;
+  const parts = [];
+  if (code !== undefined) parts.push("ret=" + code);
+  const msg = o.err_msg || o.msg || o.message;
+  if (msg) parts.push(String(msg).slice(0, 60));
+  if (!parts.length) parts.push("keys=" + Object.keys(o).filter((k) => k !== "_headers").slice(0, 6).join(","));
+  return parts.join(" ");
+}
+
 async function renewSession(cookie) {
   const vuid = pick(cookie, "vuid").value;
   const sess = pick(cookie, "vusession").value;
-  const rt = pick(cookie, "refresh").value;
+  const rt = pick(cookie, "refresh");
+  const reasons = [];
+  console.log(
+    `[续期] vuid=${vuid || "空"} 会话字段=${pick(cookie, "vusession").field || "无"} 令牌字段=${rt.field || "无"} 登录=${pick(cookie, "login").value || "?"}`
+  );
 
   // 通道 A：App 账号网关
-  if (rt) {
-    const body = JSON.stringify({ vuid: Number(vuid) || vuid, vusession: sess, vurefresh: rt });
+  if (rt.value) {
+    const body = JSON.stringify({ vuid: Number(vuid) || vuid, vusession: sess, vurefresh: rt.value });
     const rf = await reqJSON("POST", REFRESH_APP, cookie, body);
     const d = (rf && (rf.data || rf)) || {};
+    console.log(`[续期A] ${briefOf(rf)}`);
     if (rf && d.vusession) {
       return {
         cookie: applyRenew(cookie, rf._headers, d.vusession, d.vurefresh || d.refresh_token),
@@ -283,6 +299,9 @@ async function renewSession(cookie) {
         rolled: !!(d.vurefresh || d.refresh_token),
       };
     }
+    reasons.push("App:" + briefOf(rf));
+  } else {
+    reasons.push("App:无令牌");
   }
   // 通道 B：回放网页 NewRefresh
   const webBody = $persistentStore.read(K.webBody);
@@ -290,6 +309,7 @@ async function renewSession(cookie) {
   if (webBody && webCookie) {
     const rf = await reqJSON("POST", REFRESH_WEB, webCookie, webBody);
     const d = (rf && (rf.data || rf)) || {};
+    console.log(`[续期B] ${briefOf(rf)}`);
     if (rf && d.vusession) {
       return {
         cookie: applyRenew(mergeCookie(webCookie, cookie), rf._headers, d.vusession, d.refresh_token),
@@ -297,15 +317,16 @@ async function renewSession(cookie) {
         rolled: !!d.refresh_token,
       };
     }
+    reasons.push("网页:" + briefOf(rf));
   }
-  return null;
+  return { failed: reasons.join("；") };
 }
 
 async function ensureSession() {
   const cookie = $persistentStore.read(K.cookie) || "";
   if (!cookie) return { cookie: "", msg: "", fatal: "未抓到 Cookie，进腾讯视频 App 会员中心抓一次" };
   const renewed = await renewSession(cookie);
-  if (renewed) {
+  if (renewed && !renewed.failed) {
     $persistentStore.write(renewed.cookie, K.cookie);
     return {
       cookie: renewed.cookie,
@@ -319,7 +340,7 @@ async function ensureSession() {
   if (!pick(cookie, "refresh").value) {
     return { cookie, msg: "⚠️ 无续期令牌，用现有会话执行（过期需重抓）", fatal: "" };
   }
-  return { cookie, msg: "⚠️ 续期失败，用旧会话试执行", fatal: "" };
+  return { cookie, msg: `⚠️ 续期失败（${renewed.failed}），用旧会话试执行`, fatal: "" };
 }
 
 /* ---------- 签到 ---------- */
