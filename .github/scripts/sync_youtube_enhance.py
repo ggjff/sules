@@ -67,6 +67,8 @@ def main() -> int:
         "/Script/Youtube/youtube.request.js",
         "https://raw.githubusercontent.com/ggjff/sules/main"
         f"/YouTubeEnhance.request.js?v={version}")
+    # Surge 脚本定义必须单行：合并上游的折行（name = \n type=...）
+    sg = re.sub(r"(youtube\.[\w.]+ =)\s*\n\s*(type=)", r"\1 \2", sg)
     if "Maasea/sgmodule/master/Script" in sg:
         print("script-path rewrite incomplete", file=sys.stderr)
         return 1
