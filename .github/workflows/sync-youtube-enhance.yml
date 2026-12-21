@@ -1,0 +1,33 @@
+name: Sync YouTube Enhance (no-log)
+
+on:
+  schedule:
+    # Daily 20:17 UTC = 04:17 Asia/Shanghai
+    - cron: "17 20 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sync upstream and strip log output
+        run: python3 .github/scripts/sync_youtube_enhance.py
+      - name: Syntax check
+        run: |
+          node --check YouTubeEnhance.response.js
+          node --check YouTubeEnhance.request.js
+      - name: Commit if changed
+        run: |
+          if git diff --quiet -- YouTubeEnhance.sgmodule YouTubeEnhance.response.js YouTubeEnhance.request.js; then
+            echo "No upstream changes."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add YouTubeEnhance.sgmodule YouTubeEnhance.response.js YouTubeEnhance.request.js
+          git commit -m "YouTubeEnhance: sync upstream (no-log)"
+          git push
