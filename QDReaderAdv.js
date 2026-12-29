@@ -65,9 +65,25 @@ function getWithTimeout(opt, ms) {
   });
 }
 
-// 拉任务列表，返回当前可做的“广告·加点！”taskId 数组；拿不到返回 null。
-// 跟 QDReader 模块一样，每次先拉 mainPage 拿当天的 taskId，不写死。
-// mainPage 也要签名（抓包里它带 borgus/tstamp），先签再拉，签不上就直接拉。
+// 拉任务列表，返回当前可做的广告加点 taskId 数组；拿不到返回 null。
+// 2026-12-29 扩展：递归扫 mainPage 整个 Data（不只 ReadingPageTaskModule），
+// 收集所有 TaskType 300 且 Status 0/2 的任务，限时惊喜那组若在别的模块里也能拿到；
+// 另外标题含“限时/惊喜”的任务不管 TaskType 也收（Status 0/2）。
+function collectTasks(node, out, seen) {
+  if (!node || typeof node !== 'object') return;
+  if (Array.isArray(node)) { node.forEach(x => collectTasks(x, out, seen)); return; }
+  const id = node.TaskId || node.taskId;
+  if (id && !seen[String(id)]) {
+    const title = String(node.Title || node.TaskName || node.Name || node.Desc || '');
+    const statusOk = node.Status === 0 || node.Status === 2 || node.status === 0 || node.status === 2;
+    if (statusOk && (node.TaskType === 300 || /限时|惊喜/.test(title))) {
+      seen[String(id)] = true;
+      out.push(String(id));
+    }
+  }
+  Object.keys(node).forEach(k => collectTasks(node[k], out, seen));
+}
+
 function fetchTaskList(cookie) {
   return new Promise(async resolve => {
     const signHeaders = await signRequest(cookie, MAINPAGE_URL, 'get', '');
@@ -83,21 +99,11 @@ function fetchTaskList(cookie) {
       headers: headers
     }, 15000).then(resp => {
       let obj = {};
-      try { obj = JSON.parse(resp.body || '{}'); } catch (e) {
-        console.log('[QDReaderAdv] mainPage 返回不是 JSON，前 100 字：' + (resp.body || '').slice(0, 100));
-        obj = {};
-      }
-      const list = (obj.Data && obj.Data.ReadingPageTaskModule && obj.Data.ReadingPageTaskModule.TaskList) || [];
+      try { obj = JSON.parse(resp.body || '{}'); } catch (e) { obj = {}; }
       const ids = [];
-      list.forEach(t => {
-        if (t && t.TaskType === 300 && (t.Status === 0 || t.Status === 2) && t.TaskId) {
-          ids.push(String(t.TaskId));
-        }
-      });
-      console.log('[QDReaderAdv] 任务列表一共 ' + list.length + ' 个任务，可做 ' + ids.length + ' 个');
+      collectTasks(obj.Data || {}, ids, {});
       resolve(ids.length ? ids : null);
     }, err => {
-      console.log('[QDReaderAdv] 拉任务列表失败: ' + err);
       resolve(null);
     });
   });
@@ -136,11 +142,9 @@ function signRequest(cookie, url, method, data) {
       if (headers.qdsign || headers.borgus) {
         resolve(headers);
       } else {
-        console.log('[QDReaderAdv] 签名服务返回异常: ' + (resp.body || '').slice(0, 200));
         resolve(null);
       }
     }, err => {
-      console.log('[QDReaderAdv] 签名服务请求失败: ' + err);
       resolve(null);
     });
   });
@@ -187,7 +191,6 @@ async function main() {
   // 先拉任务列表拿当天的 taskId，拿不到就用写死的兜底
   let taskIds = await fetchTaskList(cookie);
   if (!taskIds) {
-    console.log('[QDReaderAdv] 用写死的 taskId 兜底');
     taskIds = TASK_IDS;
   }
   // 看 3 个广告拿 1 个奖励，一共 3 个奖励（3 个不同的 taskId，各做 3 次）
@@ -203,14 +206,13 @@ async function main() {
         break;
       }
       (r.rewardList || []).forEach(x => { if (x.Desc) rewards.push(x.Desc); });
-      console.log('[QDReaderAdv] 第 ' + round + ' 次 gradientLevel ' + level + ' 完成');
     }
   }
   let msg = '';
   if (rewards.length) msg += '拿到奖励：' + rewards.join('、') + '（共 ' + rewards.length + ' 个）';
   if (errors.length) msg += (msg ? '\n' : '') + errors.join('\n');
-  if (!msg) msg = '3 次都完成了，本次没有新奖励';
-  $notification.post('起点广告加点', '', msg);
+  if (!msg) msg = '任务都完成了，本次没有新奖励';
+  $notification.post('起点广告加点（含限时惊喜）', '', msg);
   $done();
 }
 
